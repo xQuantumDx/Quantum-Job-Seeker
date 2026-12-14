@@ -1,0 +1,223 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum JobSourceType {
+  LINKEDIN
+  STEPSTONE
+  INDEED
+  BUNDESAGENTUR
+  HEISE
+  OTHER
+}
+
+enum JobStatus {
+  NEW
+  SAVED
+  IGNORED
+  APPLIED
+  INTERVIEWING
+  OFFER
+  REJECTED
+  ARCHIVED
+}
+
+enum NotificationType {
+  NEW_JOB_MATCH
+  DAILY_DIGEST
+  WEEKLY_REPORT
+  APPLICATION_REMINDER
+}
+
+enum ApplicationStatus {
+  DRAFT
+  SUBMITTED
+  UNDER_REVIEW
+  INTERVIEW_SCHEDULED
+  INTERVIEW_COMPLETED
+  OFFER_RECEIVED
+  OFFER_ACCEPTED
+  OFFER_DECLINED
+  REJECTED
+  WITHDRAWN
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  avatar        String?
+  telegramId    String?   @unique
+  telegramChatId String?  @unique
+  preferences   Json      @default("{}")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  jobs          Job[]
+  notifications Notification[]
+  applications  Application[]
+  savedJobs     SavedJob[]
+
+  @@map("users")
+}
+
+model Job {
+  id            String        @id @default(cuid())
+  externalId    String?
+  title         String
+  company       String
+  companyLogo   String?
+  location      String
+  salaryMin     Int?
+  salaryMax     Int?
+  salaryCurrency String       @default("EUR")
+  salaryPeriod  String        @default("year")
+  url           String        @unique
+  description   String        @db.Text
+  postedDate    DateTime
+  source        JobSourceType
+  sourceJobId   String?
+  rawData       Json          @default("{}")
+
+  matchScore    Float?
+  matchReasons  String[]      @default([])
+  missingSkills String[]      @default([])
+  resumeKeywords String[]     @default([])
+  aiAnalyzedAt  DateTime?
+
+  status        JobStatus     @default(NEW)
+  isRemote      Boolean       @default(false)
+  isHybrid      Boolean       @default(false)
+  experienceLevel String?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  notifications Notification[]
+  applications  Application[]
+  savedJobs     SavedJob[]
+
+  @@index([userId, status])
+  @@index([userId, matchScore])
+  @@index([userId, createdAt])
+  @@index([source, sourceJobId])
+  @@index([url])
+  @@map("jobs")
+}
+
+model JobSource {
+  id          String       @id @default(cuid())
+  name        String
+  type        JobSourceType @unique
+  baseUrl     String
+  isActive    Boolean      @default(true)
+  config      Json         @default("{}")
+  lastScraped DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@map("job_sources")
+}
+
+model Notification {
+  id          String           @id @default(cuid())
+  type        NotificationType
+  title       String
+  message     String           @db.Text
+  data        Json             @default("{}")
+  isRead      Boolean          @default(false)
+  isSent      Boolean          @default(false)
+  sentAt      DateTime?
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  userId      String
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId       String?
+  job         Job?             @relation(fields: [jobId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model Application {
+  id              String            @id @default(cuid())
+  status          ApplicationStatus @default(DRAFT)
+  coverLetter     String?           @db.Text
+  resumeUrl       String?
+  appliedAt       DateTime?
+  responseAt      DateTime?
+  notes           String?           @db.Text
+  followUpDate    DateTime?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  userId          String
+  user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId           String
+  job             Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, status])
+  @@map("applications")
+}
+
+model SavedJob {
+  id        String   @id @default(cuid())
+  notes     String?  @db.Text
+  tags      String[] @default([])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, createdAt])
+  @@map("saved_jobs")
+}
+
+model AnalyticsSnapshot {
+  id              String   @id @default(cuid())
+  date            DateTime @db.Date
+  totalJobs       Int      @default(0)
+  newJobs         Int      @default(0)
+  highScoreJobs   Int      @default(0)
+  notificationsSent Int    @default(0)
+  applicationsCount Int    @default(0)
+  avgMatchScore   Float    @default(0)
+  topSkills       Json     @default("[]")
+  topCompanies    Json     @default("[]")
+  topLocations    Json     @default("[]")
+  salaryTrends    Json     @default("[]")
+  sourceBreakdown Json     @default("{}")
+  createdAt       DateTime @default(now())
+
+  @@unique([date])
+  @@map("analytics_snapshots")
+}
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  level     String
+  message   String   @db.Text
+  context   Json     @default("{}")
+  createdAt DateTime @default(now())
+
+  @@index([level, createdAt])
+  @@map("system_logs")
+}
